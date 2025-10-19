@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FPS射击游戏 - 本地版</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: #f0f8ff;
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+            color: #2c3e50;
+        }
+        .game-container {
+            position: relative;
+            width: 800px;
+            height: 600px;
+            background: rgba(255,255,255,0.9);
+            border: 4px solid #3498db;
+            border-radius: 15px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.3);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            padding: 20px;
+            gap: 20px;
+        }
+        #gameCanvas {
+            background: transparent;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        .hud {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            padding: 20px;
+            background: rgba(0,0,0,0.5);
+            border-radius: 10px;
+            backdrop-filter: blur(10px);
+            color: white;
+            margin-bottom: 20px;
+            z-index: 2;
+        }
+        .crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 30px;
+            color: #ff6b6b;
+            animation: pulse 1.5s infinite;
+            pointer-events: none;
+            z-index: 3;
+        }
+        @keyframes pulse {
+            0% { transform: translate(-50%, -50%) scale(1); }
+            50% { transform: translate(-50%, -50%) scale(1.2); }
+            100% { transform: translate(-50%, -50%) scale(1); }
+        }
+        .game-screen {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            padding: 20px;
+            background: rgba(0,0,0,0.7);
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+            color: white;
+            z-index: 4;
+            transition: opacity 0.5s ease;
+        }
+        .game-screen.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+        .title {
+            font-size: 3rem;
+            text-shadow: 0 0 10px #ff6b6b;
+            animation: fadeIn 1s ease;
+        }
+        .btn {
+            padding: 15px 30px;
+            font-size: 1.2rem;
+            background: #3498db;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.5);
+        }
+        .btn:active {
+            transform: translateY(1px);
+            box-shadow: 0 3px 8px rgba(0,0,0,0.3);
+        }
+        .instructions {
+            text-align: center;
+            max-width: 600px;
+            font-size: 1.1rem;
+            line-height: 1.6;
+            color: rgba(255,255,255,0.9);
+        }
+        ul {
+            list-style-type: disc;
+            padding-left: 20px;
+        }
+        .scoreboard {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+        .scoreboard div {
+            text-align: center;
+        }
+        input {
+            padding: 10px;
+            font-size: 1rem;
+            border: 2px solid #3498db;
+            border-radius: 5px;
+            margin: 5px 0;
+            width: 250px;
+        }
+        .leaderboard {
+            background: rgba(0,0,0,0.8);
+            padding: 20px;
+            border-radius: 10px;
+            max-height: 400px;
+            overflow-y: auto;
+            width: 80%;
+        }
+        .leaderboard h2 {
+            color: #ffcc00;
+            text-align: center;
+            margin-bottom: 15px;
+        }
+        .leaderboard-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px;
+            border-bottom: 1px solid rgba(255,255,255,0.2);
+        }
+        .leaderboard-item:nth-child(odd) {
+            background: rgba(255,255,255,0.1);
+        }
+        .leaderboard-username {
+            font-weight: bold;
+        }
+        .leaderboard-score {
+            color: #ffcc00;
+        }
+        .user-info {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.5);
+            color: white;
+            padding: 10px 15px;
+            border-radius: 5px;
+            z-index: 5;
+        }
+        .speed-indicator {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.5);
+            color: white;
+            padding: 10px 15px;
+            border-radius: 5px;
+            z-index: 5;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+       <!-- 预加载图片资源 -->
+        <img id="gunImage" src="gun.png" style="display:none;">
+        <img id="targetImage" src="target.png" style="display:none;">
+
+        
+        <!-- 添加音效元素 -->
+        <audio id="hitSound" preload="auto">
+            <source src="hit.wav" type="audio/wav">
+            <source src="hit.mp3" type="audio/mpeg">
+        </audio>
+
+        
+        <canvas id="gameCanvas"></canvas>
+        <div class="crosshair">+</div>
+        
+        <div class="hud">
+            <div>得分: <span id="score">0</span></div>
+            <div>子弹: <span id="ammo">10</span></div>
+            <div>脱靶: <span id="miss">0</span>/3</div>
+        </div>
+        
+        <!-- 速度指示器 -->
+        <div class="speed-indicator hidden" id="speedIndicator">
+            速度: <span id="speedValue">0</span>
+        </div>
+        
+        <!-- 开始界面 -->
+        <div class="game-screen" id="startScreen">
+            <div class="title">FPS射击游戏</div>
+            <button class="btn" id="startBtn">开始游戏</button>
+            <button class="btn" id="registerBtn">用户注册</button>
+            <button class="btn" id="loginBtn">用户登录</button>
+            <button class="btn" id="leaderboardBtn">查看排行榜</button>
+            <div class="instructions">
+                <p>操作说明：按空格键射击移动的靶子</p>
+                <p>规则：初始10发子弹，脱靶3次或子弹用完游戏结束</p>
+                <p style="color:#ffcc00;margin-top:10px;">移动速度正常</p>
+            </div>
+        </div>
+        
+        <!-- 注册界面 -->
+        <div class="game-screen hidden" id="registerScreen">
+            <div class="title">用户注册</div>
+            <input type="text" id="regUsername" placeholder="用户名" required>
+            <input type="password" id="regPassword" placeholder="密码" required>
+            <button class="btn" id="regSubmitBtn">注册</button>
+            <button class="btn" id="regBackBtn">返回</button>
+        </div>
+        
+        <!-- 登录界面 -->
+        <div class="game-screen hidden" id="loginScreen">
+            <div class="title">用户登录</div>
+            <input type="text" id="loginUsername" placeholder="用户名" required>
+            <input type="password" id="loginPassword" placeholder="密码" required>
+            <button class="btn" id="loginSubmitBtn">登录</button>
+            <button class="btn" id="loginBackBtn">返回</button>
+        </div>
+        
+        <!-- 游戏结束界面 -->
+        <div class="game-screen hidden" id="gameOverScreen">
+            <div class="title">游戏结束</div>
+            <div id="gameOverReason" style="font-size: 1.5rem; margin-bottom: 20px;"></div>
+            <div>最终得分: <span id="finalScore">0</span></div>
+            <button class="btn" id="restartBtn">再玩一次</button>
+            <button class="btn" id="backToMenuBtn">返回主菜单</button>
+        </div>
+        
+        <!-- 排行榜界面 -->
+        <div class="game-screen hidden" id="leaderboardScreen">
+            <div class="title">排行榜</div>
+            <div class="leaderboard" id="leaderboardList">
+                <!-- 排行榜内容将动态生成 -->
+            </div>
+            <button class="btn" id="leaderboardBackBtn">返回</button>
+        </div>
+        
+        <!-- 用户信息显示 -->
+        <div class="user-info hidden" id="userInfo">
+            当前用户: <span id="currentUser">未登录</span>
+        </div>
+    </div>
+
+    <script>
+        // 游戏配置
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = 800;
+        canvas.height = 600;
+        
+        // 图片资源
+        const gunImage = document.getElementById('gunImage');
+        const targetImage = document.getElementById('targetImage');
+        
+        // 音效资源
+        const hitSound = document.getElementById('hitSound');
+        
+        // 游戏变量 - 加快靶子速度
+        let score = 0;
+        let gameActive = false;
+        let currentSpeed = 8; // 
+        let speedIncrease = 1; // 
+        let targets = [];
+        let missCount = 0;
+        let currentAmmo = 10;
+        let spacePressed = false;
+        let animationId = null;
+        
+        // 用户管理变量
+        let currentUser = null;
+        let users = JSON.parse(localStorage.getItem('fpsGameUsers')) || [];
+        let scores = JSON.parse(localStorage.getItem('fpsGameScores')) || [];
+        
+        // 玩家对象
+        const player = {
+            x: canvas.width / 2,
+            y: canvas.height - 150,
+            width: 150,
+            height: 200,
+            draw() {
+                if (gunImage.complete) {
+                    ctx.drawImage(gunImage, this.x - this.width/2, this.y, this.width, this.height);
+                } else {
+                    // 备用绘制 - 枪
+                    ctx.fillStyle = '#7f8c8d';
+                    ctx.fillRect(this.x - 5, this.y + 30, 10, 60);
+                    ctx.fillRect(this.x - 15, this.y + 80, 30, 10);
+                }
+            }
+        };
+        
+        // 靶子类
+        class Target {
+            constructor() {
+                this.size = 80;
+                this.y = canvas.height / 2 - this.size / 2;
+                this.x = Math.random() > 0.5 ? -this.size : canvas.width;
+                this.speed = currentSpeed;
+                this.direction = this.x === -this.size ? 1 : -1;
+                this.hit = false;
+            }
+            
+            update() {
+                this.x += this.speed * this.direction;
+                if (this.x > canvas.width || this.x < -this.size) this.reset();
+            }
+            
+            reset() {
+                this.direction = Math.random() > 0.5 ? 1 : -1;
+                this.x = this.direction === 1 ? -this.size : canvas.width;
+                this.speed = currentSpeed;
+                this.hit = false;
+            }
+            
+            draw() {
+                if (targetImage.complete) {
+                    ctx.drawImage(targetImage, this.x, this.y, this.size, this.size);
+                } else {
+                    // 备用绘制 - 靶子
+                    ctx.fillStyle = this.hit ? '#ff0000' : '#ffcc00';
+                    ctx.beginPath();
+                    ctx.arc(this.x + this.size/2, this.y + this.size/2, this.size/2, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    ctx.fillStyle = '#333';
+                    ctx.beginPath();
+                    ctx.arc(this.x + this.size/2, this.y + this.size/2, this.size/4, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+            
+            isHit(x, y) {
+                const centerX = this.x + this.size/2;
+                const centerY = this.y + this.size/2;
+                const distance = Math.sqrt((x - centerX) ** 2 + (y - centerY) ** 2);
+                return distance < this.size/2;
+            }
+        }
+        
+        // 爆炸粒子效果
+        const particlePool = [];
+        const MAX_PARTICLES = 50;
+        
+        function createExplosion(x, y) {
+            for (let i = 0; i < 10; i++) {
+                if (particlePool.length < MAX_PARTICLES) {
+                    particlePool.push({
+                        x: x,
+                        y: y,
+                        vx: (Math.random() - 0.5) * 12,
+                        vy: (Math.random() - 0.5) * 12,
+                        size: Math.random() * 6 + 2,
+                        alpha: 1,
+                        ttl: 30
+                    });
+                }
+            }
+        }
+        
+        function updateParticles() {
+            for (let i = particlePool.length - 1; i >= 0; i--) {
+                const p = particlePool[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.alpha -= 0.03;
+                p.ttl--;
+                
+                if (p.alpha <= 0 || p.ttl <= 0) {
+                    particlePool.splice(i, 1);
+                }
+            }
+        }
+        
+        function drawParticles() {
+            ctx.save();
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = '#ff6600';
+            particlePool.forEach(p => {
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.restore();
+        }
+        
+        // 绘制背景
+        function drawBackground() {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+        
+        // 更新速度指示器
+        function updateSpeedIndicator() {
+            document.getElementById('speedValue').textContent = currentSpeed.toFixed(1);
+        }
+        
+        // 游戏主循环
+        function gameLoop(time) {
+            if (!gameActive) return;
+            
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawBackground();
+            
+            // 更新并绘制靶子
+            targets.forEach(target => {
+                target.update();
+                target.draw();
+            });
+            
+            // 绘制玩家
+            player.draw();
+            
+            // 更新粒子效果
+            updateParticles();
+            drawParticles();
+            
+            animationId = requestAnimationFrame(gameLoop);
+        }
+        
+        // 初始化游戏
+        function initGame() {
+            // 取消之前的动画循环
+            if (animationId) {
+                cancelAnimationFrame(animationId);
+            }
+            
+            // 重置游戏变量
+            score = 0;
+            currentSpeed = 8; // 重置靶子速度
+            missCount = 0;
+            currentAmmo = 10;
+            targets = [new Target()];
+            particlePool.length = 0;
+            
+            // 更新UI
+            document.getElementById('score').textContent = score;
+            document.getElementById('ammo').textContent = currentAmmo;
+            document.getElementById('miss').textContent = missCount;
+            updateSpeedIndicator();
+            
+            // 隐藏所有界面，显示游戏
+            document.querySelectorAll('.game-screen').forEach(screen => {
+                screen.classList.add('hidden');
+            });
+            document.getElementById('userInfo').classList.remove('hidden');
+            document.getElementById('speedIndicator').classList.remove('hidden');
+            
+            gameActive = true;
+            animationId = requestAnimationFrame(gameLoop);
+        }
+        
+        // 射击逻辑
+        function handleShoot() {
+            if (!gameActive || currentAmmo <= 0) return;
+            
+            currentAmmo--;
+            document.getElementById('ammo').textContent = currentAmmo;
+            
+            // 准星位置（屏幕中央）
+            const x = canvas.width / 2;
+            const y = canvas.height / 2;
+            
+            let hit = false;
+            targets.forEach((target, index) => {
+                if (!target.hit && target.isHit(x, y)) {
+                    target.hit = true;
+                    hit = true;
+                    score += 50;
+                    document.getElementById('score').textContent = score;
+                    missCount = 0;
+                    
+                    // 播放命中音效
+                    hitSound.currentTime = 0;
+                    hitSound.play().catch(e => console.log("音效播放失败:", e));
+                    
+                    // 增加速度
+                    currentSpeed += speedIncrease;
+                    updateSpeedIndicator();
+                    
+                    // 创建爆炸效果
+                    createExplosion(target.x + target.size/2, target.y + target.size/2);
+                    
+                    // 重置靶子
+                    setTimeout(() => {
+                        target.reset();
+                        target.speed = currentSpeed;
+                    }, 500);
+                }
+            });
+            
+            if (!hit) {
+                missCount++;
+                document.getElementById('miss').textContent = missCount;
+                
+                if (missCount >= 3) {
+                    endGame('脱靶次数达到3次');
+                }
+            }
+            
+            // 检查子弹是否用完
+            if (currentAmmo <= 0) {
+                endGame('子弹已用完');
+            }
+        }
+        
+        // 结束游戏
+        function endGame(reason) {
+            gameActive = false;
+            cancelAnimationFrame(animationId);
+            
+            document.getElementById('finalScore').textContent = score;
+            document.getElementById('gameOverReason').textContent = '游戏结束原因: ' + reason;
+            document.getElementById('gameOverScreen').classList.remove('hidden');
+            document.getElementById('userInfo').classList.add('hidden');
+            document.getElementById('speedIndicator').classList.add('hidden');
+            
+            // 保存分数（如果用户已登录）
+            if (currentUser) {
+                saveScore(currentUser, score);
+            }
+        }
+        
+        // 用户注册
+        function registerUser(username, password) {
+            // 检查用户名是否已存在
+            if (users.find(user => user.username === username)) {
+                alert('用户名已存在，请选择其他用户名');
+                return false;
+            }
+            
+            // 添加新用户
+            const newUser = {
+                username: username,
+                password: password, // 注意：实际应用中应对密码进行加密
+                id: Date.now().toString()
+            };
+            
+            users.push(newUser);
+            localStorage.setItem('fpsGameUsers', JSON.stringify(users));
+            
+            alert('注册成功！');
+            return true;
+        }
+        
+        // 用户登录
+        function loginUser(username, password) {
+            const user = users.find(u => u.username === username && u.password === password);
+            
+            if (user) {
+                currentUser = user.username;
+                document.getElementById('currentUser').textContent = currentUser;
+                document.getElementById('userInfo').classList.remove('hidden');
+                alert('登录成功！');
+                return true;
+            } else {
+                alert('用户名或密码错误');
+                return false;
+            }
+        }
+        
+        // 保存分数
+        function saveScore(username, score) {
+            // 获取当前日期
+            const date = new Date().toLocaleDateString();
+            
+            // 查找是否已有该用户的分数记录
+            const userScoreIndex = scores.findIndex(s => s.username === username);
+            
+            if (userScoreIndex !== -1) {
+                // 更新分数（如果新分数更高）
+                if (score > scores[userScoreIndex].score) {
+                    scores[userScoreIndex].score = score;
+                    scores[userScoreIndex].date = date;
+                }
+            } else {
+                // 添加新分数记录
+                scores.push({
+                    username: username,
+                    score: score,
+                    date: date
+                });
+            }
+            
+            // 按分数排序
+            scores.sort((a, b) => b.score - a.score);
+            
+            // 保存到本地存储
+            localStorage.setItem('fpsGameScores', JSON.stringify(scores));
+        }
+        
+        // 显示排行榜
+        function showLeaderboard() {
+            const leaderboardList = document.getElementById('leaderboardList');
+            leaderboardList.innerHTML = '';
+            
+            if (scores.length === 0) {
+                leaderboardList.innerHTML = '<p style="text-align:center;">暂无分数记录</p>';
+                return;
+            }
+            
+            // 显示前10名
+            const topScores = scores.slice(0, 10);
+            
+            topScores.forEach((score, index) => {
+                const item = document.createElement('div');
+                item.className = 'leaderboard-item';
+                item.innerHTML = `
+                    <span class="leaderboard-rank">${index + 1}</span>
+                    <span class="leaderboard-username">${score.username}</span>
+                    <span class="leaderboard-score">${score.score}</span>
+                    <span class="leaderboard-date">${score.date}</span>
+                `;
+                leaderboardList.appendChild(item);
+            });
+        }
+        
+        // 界面切换函数
+        function showScreen(screenId) {
+            document.querySelectorAll('.game-screen').forEach(screen => {
+                screen.classList.add('hidden');
+            });
+            document.getElementById(screenId).classList.remove('hidden');
+        }
+        
+        // 事件监听
+        document.getElementById('startBtn').addEventListener('click', () => {
+            if (!currentUser) {
+                alert('请先登录！');
+                return;
+            }
+            initGame();
+        });
+        
+        document.getElementById('registerBtn').addEventListener('click', () => {
+            showScreen('registerScreen');
+        });
+        
+        document.getElementById('loginBtn').addEventListener('click', () => {
+            showScreen('loginScreen');
+        });
+        
+        document.getElementById('leaderboardBtn').addEventListener('click', () => {
+            showLeaderboard();
+            showScreen('leaderboardScreen');
+        });
+        
+        document.getElementById('regSubmitBtn').addEventListener('click', () => {
+            const username = document.getElementById('regUsername').value;
+            const password = document.getElementById('regPassword').value;
+            
+            if (username && password) {
+                if (registerUser(username, password)) {
+                    showScreen('startScreen');
+                }
+            } else {
+                alert('请输入用户名和密码');
+            }
+        });
+        
+        document.getElementById('regBackBtn').addEventListener('click', () => {
+            showScreen('startScreen');
+        });
+        
+        document.getElementById('loginSubmitBtn').addEventListener('click', () => {
+            const username = document.getElementById('loginUsername').value;
+            const password = document.getElementById('loginPassword').value;
+            
+            if (username && password) {
+                if (loginUser(username, password)) {
+                    showScreen('startScreen');
+                }
+            } else {
+                alert('请输入用户名和密码');
+            }
+        });
+        
+        document.getElementById('loginBackBtn').addEventListener('click', () => {
+            showScreen('startScreen');
+        });
+        
+        document.getElementById('restartBtn').addEventListener('click', () => {
+            initGame();
+        });
+        
+        document.getElementById('backToMenuBtn').addEventListener('click', () => {
+            showScreen('startScreen');
+        });
+        
+        document.getElementById('leaderboardBackBtn').addEventListener('click', () => {
+            showScreen('startScreen');
+        });
+        
+        // 键盘事件监听
+        const handleKeyDown = (e) => {
+            if (e.code === 'Space' && !spacePressed) {
+                e.preventDefault();
+                spacePressed = true;
+                handleShoot();
+            }
+        };
+        
+        const handleKeyUp = (e) => {
+            if (e.code === 'Space') {
+                spacePressed = false;
+            }
+        };
+        
+        document.addEventListener('keydown', handleKeyDown);
+        document.addEventListener('keyup', handleKeyUp);
+        
+        // 初始化用户界面
+        document.getElementById('userInfo').classList.add('hidden');
+        document.getElementById('speedIndicator').classList.add('hidden');
+    </script>
+</body>
+</html>
